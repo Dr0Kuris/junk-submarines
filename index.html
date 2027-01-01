@@ -50,7 +50,7 @@ button.main{background:var(--gold);color:var(--ink);font-size:20px;min-height:54
 button:focus-visible,input:focus-visible{outline:3px solid #7fe3ff;outline-offset:2px}
 input:not([type]),input[type=text]{background:var(--cream);color:var(--ink);border:0;border-radius:12px;padding:8px 12px;font-size:17px;min-height:46px;width:100%;text-align:center}
 .row{display:flex;gap:10px;margin-top:12px}.row>*{flex:1;min-width:0}.msg{min-height:20px;color:#ffb3a8;font-weight:900}
-#code{font-size:58px;letter-spacing:10px;font-weight:900;line-height:1.1;margin:4px 0 8px;color:#fff;user-select:all}
+#code{font-size:36px;letter-spacing:3px;font-weight:900;line-height:1.1;margin:4px 0 8px;color:#fff;user-select:all}
 #crew{list-style:none;padding:0;margin-top:14px;display:grid;gap:8px}#crew li{display:flex;align-items:center;gap:10px;font-weight:900;background:#4b302c;border-radius:10px;padding:8px 12px;overflow-wrap:anywhere}#crew i{width:20px;height:20px;border-radius:50%;flex:none}
 #awards{margin-top:12px;display:grid;gap:6px;font-size:15.5px}#awards b{color:var(--gold)}
 #panel{width:min(820px,100%);height:min(640px,100%);display:flex;flex-direction:column;gap:12px;padding:20px 22px}
@@ -69,11 +69,11 @@ input[type=checkbox]{appearance:none;width:58px;height:32px;border-radius:16px;b
   <h1>Who Pulled the Plug?</h1><p>The ocean is draining. Keep a submarine made of bathroom junk afloat, together.</p>
   <div class="row"><input id="name" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="off"></div>
   <div class="row"><button class="main" id="solo">Play now (with a robot)</button></div>
-  <p class="small"><b>Open test rooms.</b> No code. Pick the same room as your friend.</p>
+  <p class="small"><b>Open test rooms.</b> No code, so anyone can walk in. Pick the same room as your friend.</p>
   <div class="row" style="margin-top:8px"><button class="room">Room 1</button><button class="room">Room 2</button><button class="room">Room 3</button></div>
   <div class="row"><button id="create">Private room</button><button id="setBtn">Settings</button></div>
   <div class="row"><button class="goFull">Fullscreen (F)</button></div>
-  <div class="row"><input id="joinCode" maxlength="4" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false"><button id="join">Join</button></div>
+  <div class="row"><input id="joinCode" maxlength="12" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false"><button id="join">Join</button></div>
   <p class="msg" id="homeMsg" role="status"></p>
 </div></div>
 <div class="veil" id="lobby" hidden><div class="box"><h2>Room code</h2><div id="code"></div><button id="copy">Copy</button><ul id="crew"></ul><p class="small">Start a voice call with your crew. You will need to shout.</p><div class="row" id="hostRow"><button id="bot">Add test robot</button><button class="main" id="start">Dive!</button></div><p class="msg" id="lobbyMsg" role="status"></p></div></div>
@@ -317,7 +317,7 @@ function netError(e) {
 function createRoom(tries = 0, fixed = '') {
   if (!fixed) open = '';
   busy(true); say('homeMsg', fixed ? 'Entering...' : 'Opening room...');
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; room = fixed || Array.from({ length: 4 }, () => A[Math.floor(rnd(A.length))]).join('');
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; room = fixed || Array.from(crypto.getRandomValues(new Uint32Array(10)), x => A[x % A.length]).join('');
   const p = peer = new Peer(PRE + room, peerOpts); let opened = false;
   const to = setTimeout(() => { if (!opened) { p.destroy(); busy(false); say('homeMsg', netError()); } }, 12000);
   p.on('open', () => { if (opened) return; opened = true; clearTimeout(to); role = 'host'; crew = []; addCrew(token, myName()); mySlot = 0; busy(false); say('homeMsg'); startClock(); if (fixed) { $('home').hidden = true; instant(); } else showLobby(); });
@@ -364,7 +364,7 @@ function joinRoom(code, quiet) {
 function dial(to, fail) {
   if (connecting || !peer || peer.destroyed) return; connecting = true; const mine = peer;
   const c = peer.connect(PRE + room, { serialization: 'json', reliable: false });
-  const giveUp = setTimeout(() => { if (mine === peer) connecting = false; if (!c.open) c.close(); }, 9000);
+  const giveUp = setTimeout(() => { if (mine === peer) connecting = false; if (!c.open) c.close(); }, 15000);
   c.on('open', () => { clearTimeout(giveUp); connecting = false; hostConn = c; lastSeq = -1; lastRx = performance.now(); c.send({ k: 'hi', v: VER, id: token, n: myName() }); });
   c.on('data', m => {
     if (!m || c !== hostConn) return; lastRx = performance.now();
@@ -915,12 +915,12 @@ function openMenu() { if (menuOpen) return; menuOpen = true; dropAll(); binding 
 function closeMenu() { menuOpen = false; binding = null; $('menu').hidden = true; if (V && V.ph === 'play') lock(); }
 function leaveDive() { const p = peer; peer = null; if (p) p.destroy(); conns.clear(); hostConn = null; role = ''; open = ''; netMsg = ''; S = null; V = null; crew = []; obs = []; lostAt = 0; menuOpen = false; for (const k of ['menu', 'end', 'lobby']) $(k).hidden = true; busy(false); say('homeMsg'); $('home').hidden = false; }
 $('solo').onclick = () => { netMsg = ''; lock(); playSolo(); }; document.querySelectorAll('.room').forEach((b, i) => { b.onclick = () => { lock(); enterRoom(i + 1); }; });
-$('create').onclick = () => createRoom(); $('join').onclick = () => { open = ''; const k = $('joinCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (k.length !== 4) return say('homeMsg', 'The code has 4 letters.'); joinRoom(k); }; $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
+$('create').onclick = () => createRoom(); $('join').onclick = () => { open = ''; const k = $('joinCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (k.length !== 10) return say('homeMsg', 'The code has 10 letters.'); joinRoom(k); }; $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
 $('start').onclick = () => { lock(); startRun(); }; $('again').onclick = () => { if (role === 'host') { lock(); startRun(); } }; $('bot').onclick = () => { if (crew.length < 4) addRobot(); };
 $('setBtn').onclick = openMenu; $('resume').onclick = closeMenu; $('leave').onclick = leaveDive; $('home2').onclick = leaveDive; $('resetTab').onclick = () => { for (const o of TABS[curTab]) if (o[0] === 'key') CFG.keys[o[1]] = DEF.keys[o[1]]; else if (o[1] in DEF) CFG[o[1]] = DEF[o[1]]; saveCfg(); applyCfg('res'); drawSettings(); };
 const web = !window.inClaude && location.protocol.startsWith('http'); $('copy').textContent = web ? 'Copy invite link' : 'Copy code'; $('copy').onclick = async () => { const t = web ? location.href.split('#')[0] + '#coop-' + room : room; try { await navigator.clipboard.writeText(t); say('lobbyMsg', 'Copied!'); } catch (e) { say('lobbyMsg', t); } };
 if (gl && window.top !== window && !window.inClaude) say('homeMsg', 'Preview mode: play alone here. For the best mouse control and friends, download the file and open it in Chrome.');
-const readLink = () => { const h = /^#coop-([a-z]{4})$/i.exec(location.hash); if (h) $('joinCode').value = h[1].toUpperCase(); }; readLink(); addEventListener('hashchange', readLink); addEventListener('beforeunload', () => { if (peer) peer.destroy(); });
+const readLink = () => { const h = /^#coop-([a-z]{10})$/i.exec(location.hash); if (h) $('joinCode').value = h[1].toUpperCase(); }; readLink(); addEventListener('hashchange', readLink); addEventListener('beforeunload', () => { if (peer) peer.destroy(); });
 IDLE.pl = [[0, 60, -62, -1.1, 0], [1, 150, 46, -2.1, 0], [3, 20, 34, -1.9, 0]].map(([s, x, y, f]) => ({ s, x, y, f, o: 1, m: 0, u: '', c: 0, g: 0 }));
 applyCfg(); let prev = performance.now();
 function frame(now) { requestAnimationFrame(frame); const lim = +CFG.fps; if (lim && now - prev < 1000 / lim - 2) return; watchSpeed(now, now - prev); const dt = clamp((now - prev) / 1000, .001, .05); fpsC++; if (now - fpsT > 500) { fpsN = Math.round(fpsC * 1000 / (now - fpsT)); fpsC = 0; fpsT = now; } prev = now; update(dt); draw(dt); soundscape(now); }
@@ -964,7 +964,7 @@ button.main{background:var(--gold);color:var(--ink);font-size:20px;min-height:54
 button:focus-visible,input:focus-visible{outline:3px solid #7fe3ff;outline-offset:2px}
 input:not([type]),input[type=text]{background:var(--cream);color:var(--ink);border:0;border-radius:12px;padding:8px 12px;font-size:17px;min-height:46px;width:100%;text-align:center}
 .row{display:flex;gap:10px;margin-top:12px}.row>*{flex:1;min-width:0}.msg{min-height:20px;color:#ffb3a8;font-weight:900}
-#code{font-size:58px;letter-spacing:10px;font-weight:900;line-height:1.1;margin:4px 0 8px;color:#fff;user-select:all}
+#code{font-size:36px;letter-spacing:3px;font-weight:900;line-height:1.1;margin:4px 0 8px;color:#fff;user-select:all}
 #crew{list-style:none;padding:0;margin-top:14px;display:grid;gap:8px}#crew li{display:flex;align-items:center;gap:10px;font-weight:900;background:#4b302c;border-radius:10px;padding:8px 12px;overflow-wrap:anywhere}#crew i{width:20px;height:20px;border-radius:50%;flex:none}
 #awards{margin-top:12px;display:grid;gap:6px;font-size:15.5px}#awards b{color:var(--gold)}
 #panel{width:min(820px,100%);height:min(640px,100%);display:flex;flex-direction:column;gap:12px;padding:20px 22px}
@@ -983,11 +983,11 @@ input[type=checkbox]{appearance:none;width:58px;height:32px;border-radius:16px;b
   <h1>Tub vs Tub</h1><p>Up to four junk submarines, one ocean. Keep yours running, wreck their day, get there first.</p>
   <div class="row"><input id="name" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="off"></div>
   <div class="row"><button class="main" id="solo">Race the robots</button></div>
-  <p class="small"><b>Open test rooms.</b> No code. Pick the same room as your friends, up to 4.</p>
+  <p class="small"><b>Open test rooms.</b> No code, so anyone can walk in. Pick the same room as your friends, up to 4.</p>
   <div class="row" style="margin-top:8px"><button class="room">Room 1</button><button class="room">Room 2</button><button class="room">Room 3</button></div>
   <div class="row"><button id="create">Private room</button><button id="setBtn">Settings</button></div>
   <div class="row"><button class="goFull">Fullscreen (F)</button></div>
-  <div class="row"><input id="joinCode" maxlength="4" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false"><button id="join">Join</button></div>
+  <div class="row"><input id="joinCode" maxlength="12" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false"><button id="join">Join</button></div>
   <p class="msg" id="homeMsg" role="status"></p>
 </div></div>
 <div class="veil" id="lobby" hidden><div class="box"><h2>Room code</h2><div id="code"></div><button id="copy">Copy</button><ul id="crew"></ul><p class="small">Up to 4 racers, one submarine each. First to win two races, three races at most.</p><div class="row" id="hostRow"><button id="bot">Add a robot</button><button class="main" id="start">Race!</button></div><p class="msg" id="lobbyMsg" role="status"></p></div></div>
@@ -1245,7 +1245,7 @@ function netError(e) {
 function createRoom(tries = 0, fixed = '') {
   if (!fixed) open = '';
   busy(true); say('homeMsg', fixed ? 'Entering...' : 'Opening room...');
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; room = fixed || Array.from({ length: 4 }, () => A[Math.floor(rnd(A.length))]).join('');
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; room = fixed || Array.from(crypto.getRandomValues(new Uint32Array(10)), x => A[x % A.length]).join('');
   const p = peer = new Peer(PRE + room, peerOpts); let opened = false;
   const to = setTimeout(() => { if (!opened) { p.destroy(); busy(false); say('homeMsg', netError()); } }, 12000);
   p.on('open', () => { if (opened) return; opened = true; clearTimeout(to); role = 'host'; crew = []; addCrew(token, myName()); mySlot = 0; busy(false); say('homeMsg'); startClock(); if (fixed) { $('home').hidden = true; instant(); } else showLobby(); });
@@ -1293,7 +1293,7 @@ function joinRoom(code, quiet) {
 function dial(to, fail) {
   if (connecting || !peer || peer.destroyed) return; connecting = true; const mine = peer;
   const c = peer.connect(PRE + room, { serialization: 'json', reliable: false });
-  const giveUp = setTimeout(() => { if (mine === peer) connecting = false; if (!c.open) c.close(); }, 9000);
+  const giveUp = setTimeout(() => { if (mine === peer) connecting = false; if (!c.open) c.close(); }, 15000);
   c.on('open', () => { clearTimeout(giveUp); connecting = false; hostConn = c; lastSeq = -1; lastRx = performance.now(); c.send({ k: 'hi', v: VER, id: token, n: myName() }); });
   c.on('data', m => {
     if (!m || c !== hostConn) return; lastRx = performance.now();
@@ -1939,12 +1939,12 @@ function openMenu() { if (menuOpen) return; menuOpen = true; dropAll(); binding 
 function closeMenu() { menuOpen = false; binding = null; $('menu').hidden = true; if (V && V.ph === 'play') lock(); }
 function leaveDive() { const p = peer; peer = null; if (p) p.destroy(); conns.clear(); hostConn = null; role = ''; open = ''; netMsg = ''; S = null; V = null; crew = []; obs = []; lostAt = 0; menuOpen = false; for (const k of ['menu', 'end', 'lobby']) $(k).hidden = true; busy(false); say('homeMsg'); $('home').hidden = false; }
 $('solo').onclick = () => { netMsg = ''; lock(); playSolo(); }; document.querySelectorAll('.room').forEach((b, i) => { b.onclick = () => { lock(); enterRoom(i + 1); }; });
-$('create').onclick = () => createRoom(); $('join').onclick = () => { open = ''; const k = $('joinCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (k.length !== 4) return say('homeMsg', 'The code has 4 letters.'); joinRoom(k); }; $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
+$('create').onclick = () => createRoom(); $('join').onclick = () => { open = ''; const k = $('joinCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (k.length !== 10) return say('homeMsg', 'The code has 10 letters.'); joinRoom(k); }; $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
 $('start').onclick = () => { lock(); startRun(); }; $('again').onclick = () => { if (role === 'host') { lock(); startRun(); } }; $('bot').onclick = () => { if (crew.length < MAXC) addRobot(); };
 $('setBtn').onclick = openMenu; $('resume').onclick = closeMenu; $('leave').onclick = leaveDive; $('home2').onclick = leaveDive; $('resetTab').onclick = () => { for (const o of TABS[curTab]) if (o[0] === 'key') CFG.keys[o[1]] = DEF.keys[o[1]]; else if (o[1] in DEF) CFG[o[1]] = DEF[o[1]]; saveCfg(); applyCfg('res'); drawSettings(); };
 const web = !window.inClaude && location.protocol.startsWith('http'); $('copy').textContent = web ? 'Copy invite link' : 'Copy code'; $('copy').onclick = async () => { const t = web ? location.href.split('#')[0] + '#race-' + room : room; try { await navigator.clipboard.writeText(t); say('lobbyMsg', 'Copied!'); } catch (e) { say('lobbyMsg', t); } };
 if (gl && window.top !== window && !window.inClaude) say('homeMsg', 'Preview mode: play alone here. For the best mouse control and friends, download the file and open it in Chrome.');
-const readLink = () => { const h = /^#race-([a-z]{4})$/i.exec(location.hash); if (h) $('joinCode').value = h[1].toUpperCase(); }; readLink(); addEventListener('hashchange', readLink); addEventListener('beforeunload', () => { if (peer) peer.destroy(); });
+const readLink = () => { const h = /^#race-([a-z]{10})$/i.exec(location.hash); if (h) $('joinCode').value = h[1].toUpperCase(); }; readLink(); addEventListener('hashchange', readLink); addEventListener('beforeunload', () => { if (peer) peer.destroy(); });
 IDLE.pl = [[0, 60, -50, -1.1, 0], [1, 120, 30, -2.2, 1], [2, 60, 0, -2, 2]].map(([s, x, y, f, t]) => ({ s, x, y, f, t, o: 1, m: 0, u: '', c: 0, g: 0 }));
 applyCfg(); let prev = performance.now();
 function frame(now) { requestAnimationFrame(frame); const lim = +CFG.fps; if (lim && now - prev < 1000 / lim - 2) return; watchSpeed(now, now - prev); const dt = clamp((now - prev) / 1000, .001, .05); fpsC++; if (now - fpsT > 500) { fpsN = Math.round(fpsC * 1000 / (now - fpsT)); fpsC = 0; fpsT = now; } prev = now; update(dt); draw(dt); soundscape(now); }
@@ -1988,7 +1988,7 @@ button.main{background:var(--gold);color:var(--ink);font-size:20px;min-height:54
 button:focus-visible,input:focus-visible{outline:3px solid #7fe3ff;outline-offset:2px}
 input:not([type]),input[type=text]{background:var(--cream);color:var(--ink);border:0;border-radius:12px;padding:8px 12px;font-size:17px;min-height:46px;width:100%;text-align:center}
 .row{display:flex;gap:10px;margin-top:12px}.row>*{flex:1;min-width:0}.msg{min-height:20px;color:#ffb3a8;font-weight:900}
-#code{font-size:58px;letter-spacing:10px;font-weight:900;line-height:1.1;margin:4px 0 8px;color:#fff;user-select:all}
+#code{font-size:36px;letter-spacing:3px;font-weight:900;line-height:1.1;margin:4px 0 8px;color:#fff;user-select:all}
 #crew{list-style:none;padding:0;margin-top:14px;display:grid;gap:8px}#crew li{display:flex;align-items:center;gap:10px;font-weight:900;background:#4b302c;border-radius:10px;padding:8px 12px;overflow-wrap:anywhere}#crew i{width:20px;height:20px;border-radius:50%;flex:none}
 #awards{margin-top:12px;display:grid;gap:6px;font-size:15.5px}#awards b{color:var(--gold)}
 #panel{width:min(820px,100%);height:min(640px,100%);display:flex;flex-direction:column;gap:12px;padding:20px 22px}
@@ -2007,11 +2007,11 @@ input[type=checkbox]{appearance:none;width:58px;height:32px;border-radius:16px;b
   <h1>Half a Submarine</h1><p>One long submarine, split by planks. Solve five rooms, open the vault and grab the wheel first.</p>
   <div class="row"><input id="name" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="off"></div>
   <div class="row"><button class="main" id="solo">Play against a robot</button></div>
-  <p class="small"><b>Open test rooms.</b> No code. Pick the same room as your friends, up to 4.</p>
+  <p class="small"><b>Open test rooms.</b> No code, so anyone can walk in. Pick the same room as your friends, up to 4.</p>
   <div class="row" style="margin-top:8px"><button class="room">Room 1</button><button class="room">Room 2</button><button class="room">Room 3</button></div>
   <div class="row"><button id="create">Private room</button><button id="setBtn">Settings</button></div>
   <div class="row"><button class="goFull">Fullscreen (F)</button></div>
-  <div class="row"><input id="joinCode" maxlength="4" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false"><button id="join">Join</button></div>
+  <div class="row"><input id="joinCode" maxlength="12" placeholder="CODE" aria-label="Room code" autocomplete="off" spellcheck="false"><button id="join">Join</button></div>
   <p class="msg" id="homeMsg" role="status"></p>
 </div></div>
 <div class="veil" id="lobby" hidden><div class="box"><h2>Room code</h2><div id="code"></div><button id="copy">Copy</button><ul id="crew"></ul><p class="small">Two sides, one or two players on each. Red and yellow take turns in this list.</p><div class="row" id="hostRow"><button id="bot">Add a robot</button><button class="main" id="start">Start!</button></div><p class="msg" id="lobbyMsg" role="status"></p></div></div>
@@ -2187,7 +2187,7 @@ function netError(e) {
 function createRoom(tries = 0, fixed = '') {
   if (!fixed) open = '';
   busy(true); say('homeMsg', fixed ? 'Entering...' : 'Opening room...');
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; room = fixed || Array.from({ length: 4 }, () => A[Math.floor(rnd(A.length))]).join('');
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; room = fixed || Array.from(crypto.getRandomValues(new Uint32Array(10)), x => A[x % A.length]).join('');
   const p = peer = new Peer(PRE + room, peerOpts); let opened = false;
   const to = setTimeout(() => { if (!opened) { p.destroy(); busy(false); say('homeMsg', netError()); } }, 12000);
   p.on('open', () => { if (opened) return; opened = true; clearTimeout(to); role = 'host'; crew = []; addCrew(token, myName()); mySlot = 0; busy(false); say('homeMsg'); startClock(); if (fixed) { $('home').hidden = true; instant(); } else showLobby(); });
@@ -2235,7 +2235,7 @@ function joinRoom(code, quiet) {
 function dial(to, fail) {
   if (connecting || !peer || peer.destroyed) return; connecting = true; const mine = peer;
   const c = peer.connect(PRE + room, { serialization: 'json', reliable: true });
-  const giveUp = setTimeout(() => { if (mine === peer) connecting = false; if (!c.open) c.close(); }, 9000);
+  const giveUp = setTimeout(() => { if (mine === peer) connecting = false; if (!c.open) c.close(); }, 15000);
   c.on('open', () => { clearTimeout(giveUp); connecting = false; hostConn = c; lastSeq = -1; lastRx = performance.now(); c.send({ k: 'hi', v: VER, id: token, n: myName() }); });
   c.on('data', m => {
     if (!m || c !== hostConn) return; lastRx = performance.now();
@@ -2821,12 +2821,12 @@ function openMenu() { if (menuOpen) return; menuOpen = true; dropAll(); binding 
 function closeMenu() { menuOpen = false; binding = null; $('menu').hidden = true; if (V && V.ph === 'play') lock(); }
 function leaveDive() { const p = peer; peer = null; if (p) p.destroy(); conns.clear(); hostConn = null; role = ''; open = ''; netMsg = ''; S = null; V = null; crew = []; obs = []; lostAt = 0; menuOpen = false; for (const k of ['menu', 'end', 'lobby']) $(k).hidden = true; busy(false); say('homeMsg'); $('home').hidden = false; }
 $('solo').onclick = () => { netMsg = ''; lock(); playSolo(); }; document.querySelectorAll('.room').forEach((b, i) => { b.onclick = () => { lock(); enterRoom(i + 1); }; });
-$('create').onclick = () => createRoom(); $('join').onclick = () => { open = ''; const k = $('joinCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (k.length !== 4) return say('homeMsg', 'The code has 4 letters.'); joinRoom(k); }; $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
+$('create').onclick = () => createRoom(); $('join').onclick = () => { open = ''; const k = $('joinCode').value.toUpperCase().replace(/[^A-Z]/g, ''); if (k.length !== 10) return say('homeMsg', 'The code has 10 letters.'); joinRoom(k); }; $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
 $('start').onclick = () => { lock(); startRun(); }; $('again').onclick = () => { if (role === 'host') { lock(); startRun(); } }; $('bot').onclick = () => { if (crew.length < MAXC) addRobot(); };
 $('setBtn').onclick = openMenu; $('resume').onclick = closeMenu; $('leave').onclick = leaveDive; $('home2').onclick = leaveDive; $('resetTab').onclick = () => { for (const o of TABS[curTab]) if (o[0] === 'key') CFG.keys[o[1]] = DEF.keys[o[1]]; else if (o[1] in DEF) CFG[o[1]] = DEF[o[1]]; saveCfg(); applyCfg('res'); drawSettings(); };
 const web = !window.inClaude && location.protocol.startsWith('http'); $('copy').textContent = web ? 'Copy invite link' : 'Copy code'; $('copy').onclick = async () => { const t = web ? location.href.split('#')[0] + '#puzzles-' + room : room; try { await navigator.clipboard.writeText(t); say('lobbyMsg', 'Copied!'); } catch (e) { say('lobbyMsg', t); } };
 if (gl && window.top !== window && !window.inClaude) say('homeMsg', 'Preview mode: play alone here. For the best mouse control and friends, download the file and open it in Chrome.');
-const readLink = () => { const h = /^#puzzles-([a-z]{4})$/i.exec(location.hash); if (h) $('joinCode').value = h[1].toUpperCase(); }; readLink(); addEventListener('hashchange', readLink); addEventListener('beforeunload', () => { if (peer) peer.destroy(); });
+const readLink = () => { const h = /^#puzzles-([a-z]{10})$/i.exec(location.hash); if (h) $('joinCode').value = h[1].toUpperCase(); }; readLink(); addEventListener('hashchange', readLink); addEventListener('beforeunload', () => { if (peer) peer.destroy(); });
 applyCfg(); let prev = performance.now();
 function frame(now) { requestAnimationFrame(frame); const lim = +CFG.fps; if (lim && now - prev < 1000 / lim - 2) return; watchSpeed(now, now - prev); const dt = clamp((now - prev) / 1000, .001, .05); fpsC++; if (now - fpsT > 500) { fpsN = Math.round(fpsC * 1000 / (now - fpsT)); fpsC = 0; fpsT = now; } prev = now; update(dt); draw(dt); soundscape(now); }
 const gpuName = (() => { try { const g = gl.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch (e) { return ''; } })(), softGpu = /swiftshader|llvmpipe|softpipe|basic render|software/i.test(gpuName);
@@ -2922,7 +2922,7 @@ window.roomPeer = (useRoom, nowMs = () => Date.now()) => {
   return class RoomPeer extends Em {
     constructor(id, opts) {
       super(); if (typeof id !== 'string') { opts = id; id = null; }
-      this.id = id; this.conns = new Map(); this.destroyed = false; this.disconnected = false; this.room = null; this.off = []; this.ss = 0;
+      this.id = id; this.force = !!(opts && opts.force); this.conns = new Map(); this.destroyed = false; this.disconnected = false; this.room = null; this.off = []; this.ss = 0;
       if (id) this.host(id); else ready.then(r => setTimeout(() => { if (this.destroyed) return; if (r) this.fire('open'); else this.fail('no-room'); }, 0));
     }
     fail(type) { if (!this.destroyed) this.fire('error', { type }); }
@@ -2940,7 +2940,7 @@ window.roomPeer = (useRoom, nowMs = () => Date.now()) => {
     async host(id) {
       try {
         const r = await this.enter(id), h = nowMs(); quiet(r.presence({ h, s: null, i: null }));
-        for (let k = 0; k < 22; k++) { await wait(100); if (this.destroyed) return; const o = this.hosts()[0]; if (o && (o.presence.up || o.presence.h < h || (o.presence.h === h && o.peer < this.me()))) { quiet(r.presence({ h: null })); return this.fail('unavailable-id'); } }
+        for (let k = 0; k < (this.force ? 0 : 22); k++) { await wait(100); if (this.destroyed) return; const o = this.hosts()[0]; if (o && (o.presence.up || o.presence.h < h || (o.presence.h === h && o.peer < this.me()))) { quiet(r.presence({ h: null })); return this.fail('unavailable-id'); } }
         if (!r.connected()) return this.fail('network'); quiet(r.presence({ up: 1 })); this.isHost = true; this.fire('open', id);
       } catch (e) { this.fail(e.type || 'network'); }
     }
@@ -2979,7 +2979,90 @@ window.roomPeer = (useRoom, nowMs = () => Date.now()) => {
   };
 };
 
-if (window.claude && typeof window.claude.use === 'function') { window.inClaude = true; window.Peer = roomPeer(() => Promise.race([Promise.resolve(window.claude.use('room')).catch(() => null), new Promise(r => setTimeout(r, 9000, null))])); }</script>
+if (window.claude && typeof window.claude.use === 'function') { window.inClaude = true; window.Peer = roomPeer(() => Promise.race([Promise.resolve(window.claude.use('room')).catch(() => null), new Promise(r => setTimeout(r, 9000, null))])); }
+/* When two home networks refuse a direct connection, the game goes through a message server instead.
+   relayRoom: the same small "room" that room_peer.js expects, over MQTT 3.1.1 on a WebSocket (no library).
+   hybridPeer: looks like PeerJS. Direct first; after a short wait, or if direct fails, the relay. The host listens on both. */
+// Everything secret comes from the room code, slowly on purpose, so guessing codes is not worth it. The servers only ever see "tag", never the code
+const SECRETS = new Map(), secretOf = name => { if (!SECRETS.has(name)) SECRETS.set(name, (async () => { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(name), 'PBKDF2', false, ['deriveBits']), b = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('junk-submarines-v2'), iterations: 310000 }, k, 512)); return { key: await crypto.subtle.importKey('raw', b.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']), tag: Array.from(b.slice(32, 48), x => x.toString(16).padStart(2, '0')).join('') }; })()); return SECRETS.get(name); };
+const relayRoom = url => ({
+  join: name => secretOf(name).then(({ key, tag }) => new Promise((done, fail) => {
+    const enc = new TextEncoder(), dec = new TextDecoder(), me = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''), base = 'junksubs/v2/' + tag + '/';
+    const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; }, pack = (head, parts) => { let n = parts.reduce((a, p) => a + p.length, 0); const len = []; do { let d = n & 127; n >>= 7; if (n) d |= 128; len.push(d); } while (n); const o = new Uint8Array(1 + len.length + parts.reduce((a, p) => a + p.length, 0)); o[0] = head; o.set(len, 1); let i = 1 + len.length; for (const p of parts) { o.set(p, i); i += p.length; } return o; };
+    let ws, up = false, gone = false, buf = new Uint8Array(0), mine = {}, snap = Object.freeze([]), sentAt = 0, late = 0, lastOut = 0, clock = null, iv = 0; const P = new Map(), on = {}, watch = new Set();
+    const raw = b => { if (ws.readyState === 1) { ws.send(b); lastOut = Date.now(); } }, sealed = (k, p) => ({ name: 'AES-GCM', additionalData: enc.encode(p + '/' + k) });
+    // AES-GCM: nobody without the code can read a message, change it, or pass it off as somebody else's. Two queues keep the order
+    let outQ = Promise.resolve(), inQ = Promise.resolve(); const pub = (k, o) => { const text = enc.encode(JSON.stringify(o)); outQ = outQ.then(async () => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ ...sealed(k, me), iv }, key, text)); raw(pack(0x30, [str(base + me + '/' + k), iv, c])); }).catch(() => {}); };
+    const see = () => { snap = Object.freeze([...P.values()]); watch.forEach(f => f({ peers: snap })); }, set = (p, presence) => { P.set(p, Object.freeze({ peer: p, by: null, isMe: p === me, sameTab: p === me, kind: 'viewer', guest: false, presence: Object.freeze(presence), updatedAt: Date.now() })); see(); };
+    const tell = () => { clearTimeout(late); late = 0; sentAt = Date.now(); pub('p', mine); };
+    const beat = () => { if (gone) return; const t = Date.now(); if (up && t - sentAt > 2500) tell(); if (up && t - lastOut > 9000) raw(new Uint8Array([0xc0, 0])); for (const [p, v] of P) if (p !== me && t - v.updatedAt > 12000) { P.delete(p); see(); } };
+    try { clock = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),1000)'], { type: 'text/javascript' }))); clock.onmessage = beat; } catch (e) { iv = setInterval(beat, 1000); } // a worker is not slowed down when the tab is hidden
+    const end = () => { gone = true; up = false; clearTimeout(late); clearInterval(iv); if (clock) clock.terminate(); for (const p of [...P.keys()]) if (p !== me) P.delete(p); see(); };
+    const R = { name, emit: async (k, o) => { if (!up) throw Error('closed'); const s = JSON.stringify(o); if (s.length > 8000) throw Error('too big'); pub('e-' + k, o); }, on: (k, f) => { (on[k] = on[k] || new Set()).add(f); return () => on[k].delete(f); }, peers: () => snap, connected: () => up,
+      presence: async p => { mine = { ...mine, ...p }; for (const k in mine) if (mine[k] === null) delete mine[k]; set(me, mine); if (!up) return; const w = 45 - (Date.now() - sentAt); if (w <= 0) tell(); else if (!late) late = setTimeout(tell, w); },
+      onPeers: f => { watch.add(f); return () => watch.delete(f); }, leave: async () => { if (gone) return; raw(pack(0x30, [str(base + me + '/l'), str('0')])); raw(new Uint8Array([0xe0, 0])); end(); setTimeout(() => ws.close(), 200); } };
+    const got = (topic, body) => {
+      if (!topic.startsWith(base)) return; const [p, k] = topic.slice(base.length).split('/'); if (!p || !k || p === me || body.length > 9000 || (!P.has(p) && P.size > 24)) return; if (k === 'l') { inQ = inQ.then(() => { P.delete(p); see(); }); return; } if (body.length < 29) return; const copy = body.slice();
+      inQ = inQ.then(async () => { let o; try { o = JSON.parse(dec.decode(await crypto.subtle.decrypt({ ...sealed(k, p), iv: copy.slice(0, 12) }, key, copy.slice(12)))); } catch (e) { return; } if (gone) return; act(p, k, o); }).catch(() => {});
+    };
+    const act = (p, k, o) => {
+      if (k === 'p' && o && typeof o === 'object') { const fresh = !P.has(p); set(p, o); if (fresh) tell(); } else if (k.startsWith('e-')) (on[k.slice(2)] || []).forEach(f => f({ peer: p, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false, topic: k.slice(2), data: o }));
+    };
+    const read = b => {
+      const a = new Uint8Array(buf.length + b.length); a.set(buf); a.set(b, buf.length); let i = 0;
+      for (;;) {
+        let n = 0, s = 0, j = i + 1, d; if (a.length - i < 2) break; do { if (j >= a.length) { d = -1; break; } d = a[j++]; n |= (d & 127) << s; s += 7; } while (d & 128); if (d === -1 || a.length - j < n) break; const h = a[i], t = h >> 4, q = a.subarray(j, j + n); i = j + n;
+        if (t === 2) { if (q[1]) { ws.close(); return; } raw(pack(0x82, [[0, 1], str(base + '#'), [0]])); } else if (t === 9) { up = true; set(me, mine); tell(); done(R); } else if (t === 3) { const L = (q[0] << 8) | q[1]; got(dec.decode(q.subarray(2, 2 + L)), q.subarray(2 + L + ((h >> 1) & 3 ? 2 : 0))); }
+      }
+      buf = a.slice(i);
+    };
+    try { ws = new WebSocket(url, 'mqtt'); } catch (e) { end(); return fail(e); } ws.binaryType = 'arraybuffer';
+    ws.onopen = () => raw(pack(0x10, [str('MQTT'), [4, 6, 0, 25], str('js' + me), str(base + me + '/l'), str('0')])); // the last words "l" tell the others if this page disappears
+    ws.onmessage = e => read(new Uint8Array(e.data)); ws.onclose = ws.onerror = () => { if (!gone) { end(); fail(Error('relay closed')); } }; setTimeout(() => { if (!up && !gone) { end(); ws.close(); fail(Error('relay timeout')); } }, 9000);
+  }))
+});
+
+const hybridPeer = (Direct, urls, only) => {
+  const Relays = urls.map(u => roomPeer(async () => relayRoom(u)));
+  class Em { constructor() { this.L = {}; } on(k, f) { (this.L[k] = this.L[k] || []).push(f); return this; } fire(k, ...a) { (this.L[k] || []).slice().forEach(f => f(...a)); } }
+  class Conn extends Em {
+    constructor() { super(); this.open = false; this.dead = false; this.c = null; this.all = []; }
+    get dataChannel() { return this.c && this.c.dataChannel; }
+    take(c, way) { // the first road that opens is used, the others are closed
+      if (this.dead || this.c) return c.close(); this.c = c; this.open = true; window.netWay = way; this.all.forEach(x => { if (x !== c) x.close(); }); this.fire('open');
+    }
+    add(c, way) { this.all.push(c); c.on('open', () => this.take(c, way)); c.on('data', m => { if (c === this.c) this.fire('data', m); }); c.on('close', () => { if (c === this.c) this.end(); }); c.on('error', () => { if (c === this.c) this.end(); }); }
+    send(m) { if (this.c && this.open) this.c.send(m); }
+    end() { if (this.dead) return; this.dead = true; this.open = false; this.fire('close'); }
+    close() { this.all.forEach(x => { try { x.close(); } catch (e) { /* was not open yet */ } }); this.end(); }
+  }
+  return class HybridPeer extends Em {
+    constructor(id, opts) {
+      super(); if (typeof id !== 'string') { opts = id; id = null; } this.id = id; this.destroyed = false; this.relays = []; this.opened = false; this.d = null; this.cur = null;
+      const open = () => { if (!this.opened && !this.destroyed) { this.opened = true; this.fire('open', id); } };
+      if (only) { if (id) this.hostRelay(false, open); else { this.warm(); setTimeout(open, 0); } return; }
+      if (!id) this.warm(); (id ? secretOf(id.toLowerCase()).then(s => 'js2-' + s.tag) : Promise.resolve('')).then(hid => { if (this.destroyed) return; const d = this.d = id ? new Direct(hid, opts) : new Direct(opts);
+      d.on('open', () => { if (id && !this.relays.length) this.hostRelay(true); open(); }); d.on('connection', c => this.fire('connection', c)); d.on('disconnected', () => this.fire('disconnected'));
+      d.on('error', e => { if (this.destroyed) return; if (this.cur && !this.cur.open) { this.cur.why = e.type; this.cur.go(); this.cur.check(); return; } if (this.opened) return; if (id && e.type !== 'unavailable-id') { if (!this.relays.length) this.hostRelay(false, open); return; } if (!id) return open(); this.fire('error', e); });
+      }).catch(() => { if (!this.destroyed) this.fire('error', { type: 'browser-incompatible' }); });
+    }
+    get disconnected() { return !!(this.d && this.d.disconnected && !this.d.destroyed); }
+    reconnect() { if (this.d && !this.d.destroyed) this.d.reconnect(); }
+    warm() { this.relays = Relays.map(K => new K({})); this.relays.forEach(r => r.on('error', e => { if (r.back) r.back(e); })); }
+    hostRelay(force, open) { // one door on every relay; only used by friends who cannot come in directly
+      let bad = 0; this.relays = Relays.map(K => { const r = new K(this.id, { force }); r.on('open', () => open && open()); r.on('connection', c => this.fire('connection', c)); r.on('error', e => { if (!open || this.opened) return; if (e.type === 'unavailable-id' || ++bad === Relays.length) this.fire('error', { type: e.type === 'unavailable-id' ? e.type : 'network' }); }); return r; });
+    }
+    connect(id, o) {
+      const c = this.cur = new Conn(); let started = false, bad = 0;
+      c.check = () => { if (bad < this.relays.length || !started || c.open || c.told || !(only || c.why)) return; c.told = true; c.end(); this.fire('error', { type: only ? 'peer-unavailable' : c.why }); };
+      c.go = () => { if (started || c.open || c.dead) return; started = true; this.relays.forEach(r => { r.back = () => { bad++; c.check(); }; c.add(r.connect(id), 'relay'); }); };
+      if (this.d && !this.d.destroyed && this.d.open) { secretOf(id.toLowerCase()).then(s => { if (c.dead || c.open) return; const q = this.d.connect('js2-' + s.tag, o); if (q) c.add(q, 'direct'); }); setTimeout(c.go, 3000); } else { c.why = 'network'; c.go(); } return c;
+    }
+    destroy() { if (this.destroyed) return; this.destroyed = true; if (this.cur) this.cur.close(); if (this.d) this.d.destroy(); this.relays.forEach(r => r.destroy()); this.fire('close'); }
+  };
+};
+
+if (!window.inClaude && window.Peer) { const q = new URLSearchParams(location.search), own = /^127\.0\.0\.1:\d+$/.test(q.get('mq') || '') ? ['ws://' + q.get('mq')] : null; if (!q.get('ps') || own) window.Peer = hybridPeer(window.Peer, own || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], q.get('net') === 'relay'); }</script>
 <script>/* three.js r160, MIT License, threejs.org */
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -3005,7 +3088,7 @@ function start(mode) {
   const sc = document.createElement('script'); sc.textContent = js; document.body.append(sc);
 }
 document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => start(b.dataset.mode); });
-const m = /^#(coop|race|puzzles)(-[a-z]{4})?$/i.exec(location.hash); if (m) return start(m[1].toLowerCase()); // refresh stays in the mode, invite links open the right one
+const m = /^#(coop|race|puzzles)(-[a-z]{10})?$/i.exec(location.hash); if (m) return start(m[1].toLowerCase()); // refresh stays in the mode, invite links open the right one
 // bubbles
 const cv = get('bub'), c = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, B = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random(), r: 2 + Math.random() * 9, v: .02 + Math.random() * .05, p: Math.random() * 6 }));
 let last = 0; function frame(t) {
